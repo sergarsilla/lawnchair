@@ -1643,7 +1643,7 @@ public class Launcher extends StatefulActivity<LauncherState>
                     mAppsView.reset(isStarted() /* animate */);
                 }
 
-// LC-Note: Always use default home page feature (opt-in override)
+                // LC-Note: Always use default home page feature
                 boolean useDefaultOnReturn = mWorkspace.isDefaultHomePageEverywhereEnabled();
                 if ((shouldMoveToDefaultScreen || useDefaultOnReturn)
                         && !mWorkspace.isHandlingTouch()) {

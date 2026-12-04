@@ -1,9 +1,11 @@
 name: Fork release
 
-# Rebuilds this fork on top of the latest upstream branch and publishes a signed APK
-# as a GitHub release, so app stores such as Obtainium can track it.
-# The rebase happens only inside the runner: nothing is pushed back, because rewritten
+# Merges the latest upstream branch into this fork and publishes a signed APK as a
+# GitHub release, so app stores such as Obtainium can track it.
+# The merge happens only inside the runner: nothing is pushed back, because upstream
 # commits that touch workflow files cannot be pushed with GITHUB_TOKEN.
+# Merging instead of rebasing means a conflict resolved once on the fork branch
+# (git merge upstream/16-dev, then a normal push) stays resolved on later runs.
 
 on:
   schedule:
@@ -40,7 +42,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Rebase fork commits onto upstream
+      - name: Merge upstream into the fork
         id: sync
         env:
           GH_TOKEN: ${{ github.token }}
@@ -50,10 +52,22 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git remote add upstream "$UPSTREAM_REPO"
           git fetch --no-tags upstream "$UPSTREAM_BRANCH"
-          base=$(git merge-base HEAD "upstream/$UPSTREAM_BRANCH")
-          fork_commits=$(git rev-list --count "$base..HEAD")
-          echo "Replaying $fork_commits fork commit(s) onto upstream/$UPSTREAM_BRANCH"
-          git rebase --onto "upstream/$UPSTREAM_BRANCH" "$base"
+          upstream_ref="upstream/$UPSTREAM_BRANCH"
+          echo "Merging $(git rev-list --count "HEAD..$upstream_ref") new upstream commit(s) into the fork"
+          if ! git merge --no-edit "$upstream_ref"; then
+            conflicts=$(git diff --name-only --diff-filter=U)
+            git merge --abort
+            {
+              echo "### Upstream changed the same lines as this fork"
+              echo "Conflicting files:"
+              echo '```'
+              echo "$conflicts"
+              echo '```'
+              echo "Resolve once on the fork branch: \`git fetch upstream && git merge $upstream_ref\`, fix, commit, push. No force push needed."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$upstream_ref conflicts with this fork in: $(echo $conflicts). Nothing was built or published; see the run summary."
+            exit 1
+          fi
 
           upstream_sha=$(git rev-parse --short=10 "upstream/$UPSTREAM_BRANCH")
           fork_sha=$(git rev-parse --short=10 "$GITHUB_SHA")
